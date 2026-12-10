@@ -3,7 +3,7 @@ module github.com/mongodb/atlas-cli-core
 go 1.26.0
 
 require (
-	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/mongodb-forks/digest v1.2.1
 	github.com/pelletier/go-toml v1.9.5
 	github.com/spf13/afero v1.15.0

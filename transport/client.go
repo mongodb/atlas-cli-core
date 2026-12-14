@@ -17,6 +17,7 @@ package transport
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/mongodb/atlas-cli-core/config"
 	"go.mongodb.org/atlas-sdk/v20250312029/auth/code"
@@ -87,9 +88,7 @@ func HTTPClientFromProfile(profile ProfileProvider, version string, httpTranspor
 			return nil, err
 		}
 		tr, err := NewAccessTokenTransportWithConfig(token, httpTransport, flow, func(t *auth.Token) error {
-			profile.SetAccessToken(t.AccessToken)
-			profile.SetRefreshToken(t.RefreshToken)
-			return profile.Save()
+			return SaveUserAccountLegacyToken(profile, t)
 		})
 		if err != nil {
 			return nil, err
@@ -110,6 +109,22 @@ func HTTPClientFromProfile(profile ProfileProvider, version string, httpTranspor
 	default:
 		return &http.Client{Transport: httpTransport}, nil
 	}
+}
+
+// SaveUserAccountLegacyToken persists a device-flow token and its expiry. A token
+// without an expiry clears the stored one so it cannot outlive the token it described.
+func SaveUserAccountLegacyToken(profile ProfileProvider, t *auth.Token) error {
+	profile.SetAccessToken(t.AccessToken)
+	profile.SetRefreshToken(t.RefreshToken)
+	profile.SetTokenExpiry(formatTokenExpiry(t.Expiry))
+	return profile.Save()
+}
+
+func formatTokenExpiry(expiry time.Time) string {
+	if expiry.IsZero() {
+		return ""
+	}
+	return expiry.Format(time.RFC3339)
 }
 
 type profileServiceGetter struct {

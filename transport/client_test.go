@@ -262,9 +262,12 @@ func TestHTTPClientFromProfile_UserAccountTokenRefreshCallback(t *testing.T) {
 	mockProfile.EXPECT().Token().Return(expiredToken, nil)
 	expectLegacyProfileConfig(mockProfile)
 
+	newExpiry := time.Now().Add(time.Hour).Truncate(time.Second)
+
 	// The callback should be called when token is refreshed
 	mockProfile.EXPECT().SetAccessToken("new-access-token").Times(1)
 	mockProfile.EXPECT().SetRefreshToken("new-refresh-token").Times(1)
+	mockProfile.EXPECT().SetTokenExpiry(newExpiry.Format(time.RFC3339)).Times(1)
 	mockProfile.EXPECT().Save().Return(nil).Times(1)
 
 	client, err := HTTPClientFromProfile(mockProfile, version, httpTransport)
@@ -280,7 +283,7 @@ func TestHTTPClientFromProfile_UserAccountTokenRefreshCallback(t *testing.T) {
 		AccessToken:  "new-access-token",
 		RefreshToken: "new-refresh-token",
 		TokenType:    "Bearer",
-		Expiry:       time.Now().Add(time.Hour),
+		Expiry:       newExpiry,
 	}
 
 	err = tokenTransport.saveToken(newToken)
@@ -311,6 +314,7 @@ func TestHTTPClientFromProfile_UserAccountTokenRefreshCallbackError(t *testing.T
 	// The callback should handle save errors
 	mockProfile.EXPECT().SetAccessToken("new-access-token").Times(1)
 	mockProfile.EXPECT().SetRefreshToken("new-refresh-token").Times(1)
+	mockProfile.EXPECT().SetTokenExpiry(gomock.Any()).Times(1)
 	mockProfile.EXPECT().Save().Return(errors.New("save error")).Times(1)
 
 	client, err := HTTPClientFromProfile(mockProfile, version, httpTransport)
@@ -363,4 +367,33 @@ func TestHTTPClientFromProfile_AccessTokenTransportError(t *testing.T) {
 	// In normal circumstances, this should succeed
 	require.NoError(t, err)
 	require.NotNil(t, client)
+}
+
+func TestSaveUserAccountLegacyToken(t *testing.T) {
+	expiry := time.Now().Add(time.Hour).Truncate(time.Second)
+	tests := []struct {
+		name       string
+		expiry     time.Time
+		wantExpiry string
+	}{
+		{name: "persists the expiry", expiry: expiry, wantExpiry: expiry.Format(time.RFC3339)},
+		{name: "clears the expiry when the token has none", wantExpiry: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			mockProfile := NewMockProfileProvider(ctrl)
+			mockProfile.EXPECT().SetAccessToken("access-token")
+			mockProfile.EXPECT().SetRefreshToken("refresh-token")
+			mockProfile.EXPECT().SetTokenExpiry(tt.wantExpiry)
+			mockProfile.EXPECT().Save().Return(nil)
+
+			err := SaveUserAccountLegacyToken(mockProfile, &auth.Token{
+				AccessToken:  "access-token",
+				RefreshToken: "refresh-token",
+				Expiry:       tt.expiry,
+			})
+			require.NoError(t, err)
+		})
+	}
 }

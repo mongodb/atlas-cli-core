@@ -542,6 +542,21 @@ func TestProfile_Token_UserAccountLegacy(t *testing.T) {
 		require.NotNil(t, tok)
 		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
 	})
+
+	t.Run("returns token with expiry from token_expiry", func(t *testing.T) {
+		jwtExp := time.Now().Add(45 * time.Minute).Truncate(time.Second)
+		exp := time.Now().Add(time.Hour).Truncate(time.Second)
+		p := NewProfile("test", NewInMemoryStore())
+		p.SetAuthType(UserAccountLegacy)
+		p.SetAccessToken(jwtWithExpiry(t, jwtExp))
+		p.SetRefreshToken("refresh-token")
+		p.SetTokenExpiry(exp.Format(time.RFC3339))
+
+		tok, err := p.Token()
+		require.NoError(t, err)
+		require.NotNil(t, tok)
+		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
+	})
 }
 
 func TestProfile_AuthServerMetadata(t *testing.T) {

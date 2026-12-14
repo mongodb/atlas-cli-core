@@ -530,8 +530,8 @@ func (p *Profile) tokenClaims() (jwt.RegisteredClaims, error) {
 	if err != nil {
 		return c, err
 	}
-	// user_account: token_expiry (from expires_in) is authoritative over the JWT exp.
-	if p.AuthType() == UserAccount && p.TokenExpiry() != "" {
+	// User accounts: token_expiry (from expires_in) is authoritative over the JWT exp.
+	if authType := p.AuthType(); (authType == UserAccount || authType == UserAccountLegacy) && p.TokenExpiry() != "" {
 		if t, err := time.Parse(time.RFC3339, p.TokenExpiry()); err == nil {
 			c.ExpiresAt = jwt.NewNumericDate(t)
 		}

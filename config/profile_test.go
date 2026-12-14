@@ -481,6 +481,32 @@ func TestProfile_ServiceAccountToken(t *testing.T) {
 		assert.Empty(t, tok.RefreshToken, "service account tokens have no refresh token")
 		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
 	})
+
+	t.Run("prefers token_expiry over the JWT expiry", func(t *testing.T) {
+		jwtExp := time.Now().Add(45 * time.Minute).Truncate(time.Second)
+		exp := time.Now().Add(time.Hour).Truncate(time.Second)
+		p := NewProfile("test", NewInMemoryStore())
+		p.SetAccessToken(jwtWithExpiry(t, jwtExp))
+		p.SetTokenExpiry(exp.Format(time.RFC3339))
+
+		tok, err := p.ServiceAccountToken()
+		require.NoError(t, err)
+		require.NotNil(t, tok)
+		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
+	})
+
+	t.Run("returns an opaque token with expiry from token_expiry", func(t *testing.T) {
+		exp := time.Now().Add(time.Hour).Truncate(time.Second)
+		p := NewProfile("test", NewInMemoryStore())
+		p.SetAccessToken("opaque-token")
+		p.SetTokenExpiry(exp.Format(time.RFC3339))
+
+		tok, err := p.ServiceAccountToken()
+		require.NoError(t, err)
+		require.NotNil(t, tok)
+		assert.Equal(t, "opaque-token", tok.AccessToken)
+		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
+	})
 }
 
 func TestProfile_Token_UserAccount(t *testing.T) {

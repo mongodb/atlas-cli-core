@@ -397,3 +397,29 @@ func TestSaveUserAccountLegacyToken(t *testing.T) {
 		})
 	}
 }
+
+func TestHTTPClientFromProfile_ServiceAccountPersistsTokenExpiry(t *testing.T) {
+	server := newSAServer(t)
+	defer server.Close()
+
+	profile := config.NewProfile("test", config.NewInMemoryStore())
+	profile.SetAuthType(config.ServiceAccount)
+	profile.SetClientID("id")
+	profile.SetClientSecret("secret")
+	profile.SetOpsManagerURL(server.URL)
+
+	client, err := HTTPClientFromProfile(profile, testVersion, Default())
+	require.NoError(t, err)
+
+	before := time.Now()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
+	require.NoError(t, err)
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	assert.Equal(t, "minted-token", profile.AccessToken())
+	expiry, err := time.Parse(time.RFC3339, profile.TokenExpiry())
+	require.NoError(t, err)
+	assert.WithinDuration(t, before.Add(time.Hour), expiry, 5*time.Second)
+}

@@ -492,12 +492,19 @@ func (p *Profile) Token() (*auth.Token, error) {
 
 // ServiceAccountToken returns the persisted service-account access token.
 // Unlike Token(), it does not require a refresh token (service accounts have none);
-// the expiry is derived from the JWT claims so callers can reuse the token until it
-// expires instead of minting a new one on every invocation.
+// the expiry lets callers reuse the token until it expires instead of minting a new
+// one on every invocation.
 func ServiceAccountToken() (*auth.Token, error) { return Default().ServiceAccountToken() }
 func (p *Profile) ServiceAccountToken() (*auth.Token, error) {
 	if p.AccessToken() == "" {
 		return nil, nil
+	}
+	if expiry, err := time.Parse(time.RFC3339, p.TokenExpiry()); err == nil {
+		return &auth.Token{
+			AccessToken: p.AccessToken(),
+			TokenType:   "Bearer",
+			Expiry:      expiry,
+		}, nil
 	}
 	c, err := p.tokenClaims()
 	if err != nil || c.ExpiresAt == nil {

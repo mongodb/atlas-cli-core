@@ -102,6 +102,7 @@ func HTTPClientFromProfile(profile ProfileProvider, version string, httpTranspor
 		return NewServiceAccountClientWithHost(context.Background(), profile.ClientID(), profile.ClientSecret(), profile.OpsManagerURL(), version, seed,
 			func(t *oauth2.Token) error {
 				profile.SetAccessToken(t.AccessToken)
+				profile.SetTokenExpiry(formatTokenExpiry(t.Expiry))
 				return profile.Save()
 			}), nil
 	case config.NoAuth:

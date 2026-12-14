@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/mongodb/atlas-cli-core/mocks"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -443,15 +442,6 @@ func TestWithProfile_Multiple_Profiles(t *testing.T) {
 	assert.Equal(t, "profile1", stillRetrieved1.name)
 }
 
-// jwtWithExpiry builds an unsigned-verification-safe JWT string carrying the given expiry.
-func jwtWithExpiry(t *testing.T, exp time.Time) string {
-	t.Helper()
-	claims := jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(exp)}
-	s, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte("test-secret"))
-	require.NoError(t, err)
-	return s
-}
-
 func TestProfile_ServiceAccountToken(t *testing.T) {
 	t.Run("returns nil when no access token is persisted", func(t *testing.T) {
 		p := NewProfile("test", NewInMemoryStore())
@@ -460,43 +450,8 @@ func TestProfile_ServiceAccountToken(t *testing.T) {
 		assert.Nil(t, tok)
 	})
 
-	t.Run("returns nil when the persisted access token is not a JWT", func(t *testing.T) {
-		p := NewProfile("test", NewInMemoryStore())
-		p.SetAccessToken("not-a-jwt")
-		tok, err := p.ServiceAccountToken()
-		require.NoError(t, err)
-		assert.Nil(t, tok, "a non-JWT token should be treated as no token so a fresh one is minted")
-	})
-
-	t.Run("returns token with expiry parsed from the JWT and no refresh token", func(t *testing.T) {
+	t.Run("returns token with expiry from token_expiry and no refresh token", func(t *testing.T) {
 		exp := time.Now().Add(45 * time.Minute).Truncate(time.Second)
-		p := NewProfile("test", NewInMemoryStore())
-		p.SetAccessToken(jwtWithExpiry(t, exp))
-
-		tok, err := p.ServiceAccountToken()
-		require.NoError(t, err)
-		require.NotNil(t, tok)
-		assert.Equal(t, p.AccessToken(), tok.AccessToken)
-		assert.Equal(t, "Bearer", tok.TokenType)
-		assert.Empty(t, tok.RefreshToken, "service account tokens have no refresh token")
-		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
-	})
-
-	t.Run("prefers token_expiry over the JWT expiry", func(t *testing.T) {
-		jwtExp := time.Now().Add(45 * time.Minute).Truncate(time.Second)
-		exp := time.Now().Add(time.Hour).Truncate(time.Second)
-		p := NewProfile("test", NewInMemoryStore())
-		p.SetAccessToken(jwtWithExpiry(t, jwtExp))
-		p.SetTokenExpiry(exp.Format(time.RFC3339))
-
-		tok, err := p.ServiceAccountToken()
-		require.NoError(t, err)
-		require.NotNil(t, tok)
-		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
-	})
-
-	t.Run("returns an opaque token with expiry from token_expiry", func(t *testing.T) {
-		exp := time.Now().Add(time.Hour).Truncate(time.Second)
 		p := NewProfile("test", NewInMemoryStore())
 		p.SetAccessToken("opaque-token")
 		p.SetTokenExpiry(exp.Format(time.RFC3339))
@@ -505,84 +460,71 @@ func TestProfile_ServiceAccountToken(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, tok)
 		assert.Equal(t, "opaque-token", tok.AccessToken)
-		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
-	})
-}
-
-func TestProfile_Token_UserAccount(t *testing.T) {
-	t.Run("returns token with expiry from token_expiry", func(t *testing.T) {
-		exp := time.Now().Add(time.Hour).Truncate(time.Second)
-		p := NewProfile("test", NewInMemoryStore())
-		p.SetAuthType(UserAccount)
-		p.SetAccessToken(jwtWithExpiry(t, exp))
-		p.SetRefreshToken("refresh-token")
-		p.SetTokenExpiry(exp.Format(time.RFC3339))
-
-		tok, err := p.Token()
-		require.NoError(t, err)
-		require.NotNil(t, tok)
-		assert.Equal(t, p.AccessToken(), tok.AccessToken)
-		assert.Equal(t, "refresh-token", tok.RefreshToken)
 		assert.Equal(t, "Bearer", tok.TokenType)
+		assert.Empty(t, tok.RefreshToken, "service account tokens have no refresh token")
 		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
 	})
 
-	t.Run("falls back to the JWT expiry when token_expiry is unparsable", func(t *testing.T) {
-		exp := time.Now().Add(time.Hour).Truncate(time.Second)
+	t.Run("returns the token with no expiry when token_expiry is unset", func(t *testing.T) {
 		p := NewProfile("test", NewInMemoryStore())
-		p.SetAuthType(UserAccount)
-		p.SetAccessToken(jwtWithExpiry(t, exp))
-		p.SetRefreshToken("refresh-token")
-		p.SetTokenExpiry("not-a-time")
+		p.SetAccessToken("opaque-token")
 
-		tok, err := p.Token()
+		tok, err := p.ServiceAccountToken()
 		require.NoError(t, err)
 		require.NotNil(t, tok)
-		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
-	})
-
-	t.Run("falls back to the JWT expiry when token_expiry is unset", func(t *testing.T) {
-		exp := time.Now().Add(time.Hour).Truncate(time.Second)
-		p := NewProfile("test", NewInMemoryStore())
-		p.SetAuthType(UserAccount)
-		p.SetAccessToken(jwtWithExpiry(t, exp))
-		p.SetRefreshToken("refresh-token")
-
-		tok, err := p.Token()
-		require.NoError(t, err)
-		require.NotNil(t, tok)
-		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
+		assert.Equal(t, "opaque-token", tok.AccessToken)
+		assert.True(t, tok.Expiry.IsZero())
+		assert.True(t, tok.Valid(), "a token without an expiry is used until it fails")
 	})
 }
 
-func TestProfile_Token_UserAccountLegacy(t *testing.T) {
-	t.Run("returns token with expiry parsed from the access token JWT", func(t *testing.T) {
-		exp := time.Now().Add(45 * time.Minute).Truncate(time.Second)
-		p := NewProfile("test", NewInMemoryStore())
-		p.SetAuthType(UserAccountLegacy)
-		p.SetAccessToken(jwtWithExpiry(t, exp))
-		p.SetRefreshToken("refresh-token")
+func TestProfile_Token(t *testing.T) {
+	for _, authType := range []AuthMechanism{UserAccount, UserAccountLegacy} {
+		t.Run(string(authType), func(t *testing.T) {
+			t.Run("returns nil without a refresh token", func(t *testing.T) {
+				p := NewProfile("test", NewInMemoryStore())
+				p.SetAuthType(authType)
+				p.SetAccessToken("opaque-token")
 
-		tok, err := p.Token()
-		require.NoError(t, err)
-		require.NotNil(t, tok)
-		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
-	})
+				tok, err := p.Token()
+				require.NoError(t, err)
+				assert.Nil(t, tok)
+			})
 
-	t.Run("returns token with expiry from token_expiry", func(t *testing.T) {
-		jwtExp := time.Now().Add(45 * time.Minute).Truncate(time.Second)
-		exp := time.Now().Add(time.Hour).Truncate(time.Second)
-		p := NewProfile("test", NewInMemoryStore())
-		p.SetAuthType(UserAccountLegacy)
-		p.SetAccessToken(jwtWithExpiry(t, jwtExp))
-		p.SetRefreshToken("refresh-token")
-		p.SetTokenExpiry(exp.Format(time.RFC3339))
+			t.Run("returns token with expiry from token_expiry", func(t *testing.T) {
+				exp := time.Now().Add(time.Hour).Truncate(time.Second)
+				p := NewProfile("test", NewInMemoryStore())
+				p.SetAuthType(authType)
+				p.SetAccessToken("opaque-token")
+				p.SetRefreshToken("refresh-token")
+				p.SetTokenExpiry(exp.Format(time.RFC3339))
 
-		tok, err := p.Token()
-		require.NoError(t, err)
-		require.NotNil(t, tok)
-		assert.WithinDuration(t, exp, tok.Expiry, time.Second)
-	})
+				tok, err := p.Token()
+				require.NoError(t, err)
+				require.NotNil(t, tok)
+				assert.Equal(t, "opaque-token", tok.AccessToken)
+				assert.Equal(t, "refresh-token", tok.RefreshToken)
+				assert.Equal(t, "Bearer", tok.TokenType)
+				assert.WithinDuration(t, exp, tok.Expiry, time.Second)
+			})
+
+			for name, expiry := range map[string]string{"unset": "", "unparsable": "not-a-time"} {
+				t.Run("has no expiry when token_expiry is "+name, func(t *testing.T) {
+					p := NewProfile("test", NewInMemoryStore())
+					p.SetAuthType(authType)
+					p.SetAccessToken("opaque-token")
+					p.SetRefreshToken("refresh-token")
+					p.SetTokenExpiry(expiry)
+
+					tok, err := p.Token()
+					require.NoError(t, err)
+					require.NotNil(t, tok)
+					assert.True(t, tok.Expiry.IsZero())
+					assert.True(t, tok.Valid(), "a token without an expiry is used until it fails")
+				})
+			}
+		})
+	}
 }
 
 func TestProfile_AuthServerMetadata(t *testing.T) {
@@ -623,26 +565,4 @@ func TestProfile_AuthServerMetadata(t *testing.T) {
 		p.SetAuthServerMetadata(nil)
 		assert.Empty(t, p.GetString(AuthServerMetadataField))
 	})
-}
-
-func TestProfile_AccessTokenSubject_UserAccount(t *testing.T) {
-	p := NewProfile("test", NewInMemoryStore())
-	p.SetAuthType(UserAccount)
-	p.SetAccessToken(jwtWithSubject(t, "user-123"))
-	p.SetRefreshToken("refresh-token")
-
-	subject, err := p.AccessTokenSubject()
-	require.NoError(t, err)
-	assert.Equal(t, "user-123", subject)
-}
-
-func jwtWithSubject(t *testing.T, subject string) string {
-	t.Helper()
-	claims := jwt.RegisteredClaims{
-		Subject:   subject,
-		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
-	}
-	s, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte("test-secret"))
-	require.NoError(t, err)
-	return s
 }

@@ -24,7 +24,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"go.mongodb.org/atlas-sdk/v20250312029/auth/code"
 	"go.mongodb.org/atlas/auth"
 )
@@ -473,21 +472,12 @@ func (p *Profile) Token() (*auth.Token, error) {
 	if p.AccessToken() == "" || p.RefreshToken() == "" {
 		return nil, nil
 	}
-	c, err := p.tokenClaims()
-	if err != nil {
-		return nil, err
-	}
-	var e time.Time
-	if c.ExpiresAt != nil {
-		e = c.ExpiresAt.Time
-	}
-	t := &auth.Token{
+	return &auth.Token{
 		AccessToken:  p.AccessToken(),
 		RefreshToken: p.RefreshToken(),
 		TokenType:    "Bearer",
-		Expiry:       e,
-	}
-	return t, nil
+		Expiry:       p.tokenExpiryTime(),
+	}, nil
 }
 
 // ServiceAccountToken returns the persisted service-account access token.
@@ -499,51 +489,20 @@ func (p *Profile) ServiceAccountToken() (*auth.Token, error) {
 	if p.AccessToken() == "" {
 		return nil, nil
 	}
-	if expiry, err := time.Parse(time.RFC3339, p.TokenExpiry()); err == nil {
-		return &auth.Token{
-			AccessToken: p.AccessToken(),
-			TokenType:   "Bearer",
-			Expiry:      expiry,
-		}, nil
-	}
-	c, err := p.tokenClaims()
-	if err != nil || c.ExpiresAt == nil {
-		// The persisted access token is not a usable JWT (or carries no expiry), so we can't
-		// safely reuse it; report no token and let the caller mint a fresh one.
-		return nil, nil //nolint:nilerr // a non-JWT token is intentionally treated as "no token"
-	}
 	return &auth.Token{
 		AccessToken: p.AccessToken(),
 		TokenType:   "Bearer",
-		Expiry:      c.ExpiresAt.Time,
+		Expiry:      p.tokenExpiryTime(),
 	}, nil
 }
 
-// AccessTokenSubject will return the encoded subject in a JWT.
-// This method won't verify the token signature, it's only safe to use to get the token claims.
-func AccessTokenSubject() (string, error) { return Default().AccessTokenSubject() }
-func (p *Profile) AccessTokenSubject() (string, error) {
-	c, err := p.tokenClaims()
+// tokenExpiryTime is zero, meaning no known expiry, when token_expiry is unset or unparsable.
+func (p *Profile) tokenExpiryTime() time.Time {
+	expiry, err := time.Parse(time.RFC3339, p.TokenExpiry())
 	if err != nil {
-		return "", err
+		return time.Time{}
 	}
-	return c.Subject, err
-}
-
-func (p *Profile) tokenClaims() (jwt.RegisteredClaims, error) {
-	c := jwt.RegisteredClaims{}
-	// ParseUnverified is ok here, only want to make sure is a JWT and to get the claims for a Subject
-	_, _, err := new(jwt.Parser).ParseUnverified(p.AccessToken(), &c)
-	if err != nil {
-		return c, err
-	}
-	// User accounts: token_expiry (from expires_in) is authoritative over the JWT exp.
-	if authType := p.AuthType(); (authType == UserAccount || authType == UserAccountLegacy) && p.TokenExpiry() != "" {
-		if t, err := time.Parse(time.RFC3339, p.TokenExpiry()); err == nil {
-			c.ExpiresAt = jwt.NewNumericDate(t)
-		}
-	}
-	return c, nil
+	return expiry
 }
 
 // APIVersion get the default API version.

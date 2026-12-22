@@ -95,10 +95,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Set up Python for permissions monitor
+        if: ${{ matrix.os=='ubuntu-latest' }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Expose Python to permissions monitor's sudo PATH
+        if: ${{ matrix.os=='ubuntu-latest' }}
         run: sudo -n ln -sf "$pythonLocation/bin/python3.12" /usr/local/bin/python3.12
       - uses: GitHubSecurityLab/actions-permissions/monitor@v1
         if: ${{ matrix.os=='ubuntu-latest' }}

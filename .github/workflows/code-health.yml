@@ -12,6 +12,7 @@ jobs:
   golangci:
     name: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Set up Python for permissions monitor
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -43,6 +44,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - name: Set up Python for permissions monitor
         if: ${{ matrix.os=='ubuntu-latest' }}
@@ -93,6 +95,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - name: Set up Python for permissions monitor
         if: ${{ matrix.os=='ubuntu-latest' }}
@@ -133,6 +136,7 @@ jobs:
   coverage:
     needs: [unit-tests, e2e-tests]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: always()
     steps:
       - name: Checkout repository
@@ -165,6 +169,7 @@ jobs:
   shellcheck:
     name: shellcheck
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Set up Python for permissions monitor
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -180,6 +185,7 @@ jobs:
         uses: bewuethr/shellcheck-action@80bac2daa9fcf95d648200a793d00060857e6dc4
   actionlint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Set up Python for permissions monitor
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -202,6 +208,7 @@ jobs:
         shell: bash
   mocks:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Set up Python for permissions monitor
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -237,6 +244,7 @@ jobs:
           fi
   tidy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Set up Python for permissions monitor
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

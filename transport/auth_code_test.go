@@ -28,7 +28,7 @@ import (
 	"github.com/mongodb/atlas-cli-core/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/atlas-sdk/v20250312029/auth/code"
+	"go.mongodb.org/atlas-sdk/v20261209001/auth/code"
 	atlasauth "go.mongodb.org/atlas/auth"
 	"go.uber.org/mock/gomock"
 )

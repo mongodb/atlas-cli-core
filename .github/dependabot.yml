@@ -13,6 +13,10 @@ updates:
       - dependency-name: "go.mongodb.org/atlas-sdk/*"
   - package-ecosystem: github-actions
     directory: "/"
+    groups:
+      apix-action:
+        patterns:
+          - "mongodb/apix-action*"
     target-branch: master
     schedule:
       interval: weekly
